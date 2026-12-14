@@ -1,0 +1,87 @@
+[
+  {
+    "name": "tableAnd",
+    "input": "table A&B",
+    "expected": "OK A B | 0 0 0 1"
+  },
+  {
+    "name": "tableOr",
+    "input": "table A|B",
+    "expected": "OK A B | 0 1 1 1"
+  },
+  {
+    "name": "tableNot",
+    "input": "table ~A",
+    "expected": "OK A | 1 0"
+  },
+  {
+    "name": "tableDefault",
+    "input": "table (A&B)|~C",
+    "expected": "OK A B C | 1 0 1 0 1 0 1 1"
+  },
+  {
+    "name": "tableImplies",
+    "input": "table A->B",
+    "expected": "OK A B | 1 1 0 1"
+  },
+  {
+    "name": "tableIff",
+    "input": "table A<->B",
+    "expected": "OK A B | 1 0 0 1"
+  },
+  {
+    "name": "tableTautology",
+    "input": "table A|~A",
+    "expected": "OK A | 1 1"
+  },
+  {
+    "name": "tableThreeVars",
+    "input": "table A|B&C",
+    "expected": "OK A B C | 0 0 0 1 1 1 1 1"
+  },
+  {
+    "name": "equivClassic",
+    "input": "equiv A->B ~A|B",
+    "expected": "OK A B | 1"
+  },
+  {
+    "name": "equivDeMorgan",
+    "input": "equiv ~(A&B) ~A|~B",
+    "expected": "OK A B | 1"
+  },
+  {
+    "name": "equivFalse",
+    "input": "equiv A&B A|B",
+    "expected": "OK A B | 0"
+  },
+  {
+    "name": "equivFourVars",
+    "input": "equiv A<->B (A->B)&(B->A)",
+    "expected": "OK A B | 1"
+  },
+  {
+    "name": "badEnding",
+    "input": "table A&",
+    "expected": "ERROR INVALID_INPUT"
+  },
+  {
+    "name": "unclosedBracket",
+    "input": "table (A|B",
+    "expected": "ERROR INVALID_INPUT"
+  },
+  {
+    "name": "unknownSymbol",
+    "input": "table A$B",
+    "expected": "ERROR INVALID_INPUT"
+  },
+  {
+    "name": "twoVariables",
+    "input": "table A B",
+    "expected": "ERROR INVALID_INPUT"
+  },
+  {
+    "name": "unknownMode",
+    "input": "nope A",
+    "expected": "ERROR UNKNOWN_MODE"
+  }
+]
