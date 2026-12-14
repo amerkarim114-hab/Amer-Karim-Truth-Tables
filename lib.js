@@ -1,120 +1,188 @@
+/**
+ * Truth tables for compound propositions: A to D, not, and, or, implies, if and only if.
+ * A small recursive-descent parser, no eval and no page code.
+ * Precedence, tightest first: ~ then & then | then -> (right associative) then <->.
+ */
 (function (root, factory) {
-  var api = factory();
+  const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  root.LogicLib = api;
+  else root.LogicLib = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  function fin(x) { return typeof x === 'number' && isFinite(x); }
+  const VARIABLES = ['A', 'B', 'C', 'D'];
+  const SYMBOLS = {
+    '\u00ac': '~',
+    '\u2227': '&',
+    '\u2228': '|',
+    '\u2192': '->',
+    '\u2194': '<->'
+  };
 
-  // Read a proposition into a small tree. Symbols: ~ not, & and, | or, -> implies, <-> iff.
-  function parse(text) {
-    var s = String(text)
-      .replace(/¬|~|!/g, '~')
-      .replace(/∧|&&|&/g, '&')
-      .replace(/∨|\|\|/g, '|')
-      .replace(/↔|⇔|<->/g, '=')
-      .replace(/→|⇒|->/g, '>')
-      .replace(/\s+/g, '');
-    if (s === '') return { ok: false, reason: 'Type a proposition first, for example A & ~B.' };
-    var i = 0, vars = [];
+  function tokenize(text) {
+    let source = String(text === undefined || text === null ? '' : text);
+    for (const [symbol, plain] of Object.entries(SYMBOLS)) source = source.split(symbol).join(plain);
+    source = source.replace(/\s+/g, '');
+    if (source === '') throw new RangeError('INVALID_INPUT');
+    const tokens = [];
+    let i = 0;
+    while (i < source.length) {
+      const rest = source.slice(i);
+      if (rest.startsWith('<->')) { tokens.push({ type: 'iff' }); i += 3; continue; }
+      if (rest.startsWith('->')) { tokens.push({ type: 'implies' }); i += 2; continue; }
+      const c = source[i];
+      if (c === '~') { tokens.push({ type: 'not' }); i += 1; continue; }
+      if (c === '&') { tokens.push({ type: 'and' }); i += 1; continue; }
+      if (c === '|') { tokens.push({ type: 'or' }); i += 1; continue; }
+      if (c === '(') { tokens.push({ type: 'open' }); i += 1; continue; }
+      if (c === ')') { tokens.push({ type: 'close' }); i += 1; continue; }
+      const upper = c.toUpperCase();
+      if (VARIABLES.includes(upper)) { tokens.push({ type: 'var', name: upper }); i += 1; continue; }
+      throw new RangeError('INVALID_INPUT');
+    }
+    return tokens;
+  }
 
-    function peek() { return s[i]; }
-    function eat(ch) { if (s[i] === ch) { i++; return true; } return false; }
+  function parse(tokens) {
+    let position = 0;
+    const peek = () => tokens[position];
+    const take = () => tokens[position++];
 
-    function iff() {
-      var left = implies();
-      while (peek() === '=') { i++; left = { op: 'iff', a: left, b: implies() }; }
+    function parseIff() {
+      let left = parseImplies();
+      while (peek() && peek().type === 'iff') {
+        take();
+        left = { type: 'iff', left, right: parseImplies() };
+      }
       return left;
     }
-    function implies() {
-      var left = orExpr();
-      while (peek() === '>') { i++; left = { op: 'imp', a: left, b: orExpr() }; }
+
+    function parseImplies() {
+      const left = parseOr();
+      if (peek() && peek().type === 'implies') {
+        take();
+        return { type: 'implies', left, right: parseImplies() };
+      }
       return left;
     }
-    function orExpr() {
-      var left = andExpr();
-      while (peek() === '|') { i++; left = { op: 'or', a: left, b: andExpr() }; }
+
+    function parseOr() {
+      let left = parseAnd();
+      while (peek() && peek().type === 'or') {
+        take();
+        left = { type: 'or', left, right: parseAnd() };
+      }
       return left;
     }
-    function andExpr() {
-      var left = unary();
-      while (peek() === '&') { i++; left = { op: 'and', a: left, b: unary() }; }
+
+    function parseAnd() {
+      let left = parseUnary();
+      while (peek() && peek().type === 'and') {
+        take();
+        left = { type: 'and', left, right: parseUnary() };
+      }
       return left;
     }
-    function unary() {
-      if (eat('~')) return { op: 'not', a: unary() };
-      if (eat('(')) {
-        var inner = iff();
-        if (!eat(')')) throw new Error('a bracket is not closed');
+
+    function parseUnary() {
+      if (peek() && peek().type === 'not') {
+        take();
+        return { type: 'not', operand: parseUnary() };
+      }
+      return parsePrimary();
+    }
+
+    function parsePrimary() {
+      const token = peek();
+      if (!token) throw new RangeError('INVALID_INPUT');
+      if (token.type === 'open') {
+        take();
+        const inner = parseIff();
+        if (!peek() || peek().type !== 'close') throw new RangeError('INVALID_INPUT');
+        take();
         return inner;
       }
-      var ch = peek();
-      if (ch === undefined) throw new Error('the proposition ends too early');
-      if (/[A-Za-z]/.test(ch)) {
-        i++;
-        var name = ch.toUpperCase();
-        if (vars.indexOf(name) === -1) vars.push(name);
-        return { op: 'var', name: name };
+      if (token.type === 'var') {
+        take();
+        return { type: 'var', name: token.name };
       }
-      throw new Error('cannot read the character "' + ch + '"');
+      throw new RangeError('INVALID_INPUT');
     }
 
-    var tree;
-    try { tree = iff(); } catch (e) { return { ok: false, reason: e.message }; }
-    if (i !== s.length) return { ok: false, reason: 'There is extra text after the proposition: "' + s.slice(i) + '".' };
-    vars.sort();
-    if (vars.length > 4) return { ok: false, reason: 'Use at most four variables (A to D).' };
-    return { ok: true, tree: tree, vars: vars, cleaned: s };
+    const tree = parseIff();
+    if (position !== tokens.length) throw new RangeError('INVALID_INPUT');
+    return tree;
   }
 
-  function evaluate(tree, env) {
-    if (tree.op === 'var') return !!env[tree.name];
-    if (tree.op === 'not') return !evaluate(tree.a, env);
-    var a = evaluate(tree.a, env), b = evaluate(tree.b, env);
-    if (tree.op === 'and') return a && b;
-    if (tree.op === 'or') return a || b;
-    if (tree.op === 'imp') return (!a) || b;
-    if (tree.op === 'iff') return a === b;
-    return false;
+  function variablesOf(node, found) {
+    const out = found || new Set();
+    if (node.type === 'var') out.add(node.name);
+    else if (node.type === 'not') variablesOf(node.operand, out);
+    else if (node.left) { variablesOf(node.left, out); variablesOf(node.right, out); }
+    return out;
   }
 
-  function truthTable(text) {
-    var p = parse(text);
-    if (!p.ok) return p;
-    var rows = [], n = p.vars.length, total = Math.pow(2, n), i, j;
-    for (i = 0; i < total; i++) {
-      var env = {}, bits = [];
-      for (j = 0; j < n; j++) {
-        var bit = (i >> (n - 1 - j)) & 1;
-        env[p.vars[j]] = !!bit;
-        bits.push(bit);
+  function evaluate(node, assignment) {
+    switch (node.type) {
+      case 'var': return Boolean(assignment[node.name]);
+      case 'not': return !evaluate(node.operand, assignment);
+      case 'and': return evaluate(node.left, assignment) && evaluate(node.right, assignment);
+      case 'or': return evaluate(node.left, assignment) || evaluate(node.right, assignment);
+      case 'implies': return !evaluate(node.left, assignment) || evaluate(node.right, assignment);
+      case 'iff': return evaluate(node.left, assignment) === evaluate(node.right, assignment);
+      default: throw new RangeError('INVALID_INPUT');
+    }
+  }
+
+  /** Every row of the truth table, variables in alphabetical order. */
+  function truthTable(expression) {
+    const tree = parse(tokenize(expression));
+    const names = VARIABLES.filter(name => variablesOf(tree).has(name));
+    const rows = [];
+    const total = Math.pow(2, names.length);
+    for (let counter = 0; counter < total; counter += 1) {
+      const assignment = {};
+      names.forEach((name, index) => {
+        const bit = (counter >> (names.length - 1 - index)) & 1;
+        assignment[name] = bit === 1;
+      });
+      rows.push({ assignment, value: evaluate(tree, assignment) });
+    }
+    return { variables: names, rows };
+  }
+
+  /** Do two propositions agree on every row of the combined table? */
+  function equivalent(first, second) {
+    const left = truthTable(first);
+    const right = truthTable(second);
+    const names = VARIABLES.filter(name => left.variables.includes(name) || right.variables.includes(name));
+    const treeLeft = parse(tokenize(first));
+    const treeRight = parse(tokenize(second));
+    const total = Math.pow(2, names.length);
+    for (let counter = 0; counter < total; counter += 1) {
+      const assignment = {};
+      names.forEach((name, index) => {
+        assignment[name] = ((counter >> (names.length - 1 - index)) & 1) === 1;
+      });
+      if (evaluate(treeLeft, assignment) !== evaluate(treeRight, assignment)) {
+        return { equal: false, variables: names };
       }
-      rows.push({ bits: bits, value: evaluate(p.tree, env) });
     }
-    var trues = rows.filter(function (r) { return r.value; }).length;
-    return {
-      ok: true, vars: p.vars, rows: rows, trues: trues, falses: rows.length - trues,
-      kind: trues === rows.length ? 'always true (a tautology)' : (trues === 0 ? 'never true (a contradiction)' : 'true for some cases'),
-      cleaned: p.cleaned
-    };
+    return { equal: true, variables: names };
   }
 
-  function equivalent(aText, bText) {
-    var A = parse(aText), B = parse(bText);
-    if (!A.ok) return { ok: false, reason: 'First proposition: ' + A.reason };
-    if (!B.ok) return { ok: false, reason: 'Second proposition: ' + B.reason };
-    var vars = A.vars.slice(), i;
-    for (i = 0; i < B.vars.length; i++) if (vars.indexOf(B.vars[i]) === -1) vars.push(B.vars[i]);
-    if (vars.length > 4) return { ok: false, reason: 'Use at most four variables in total.' };
-    vars.sort();
-    var n = vars.length, total = Math.pow(2, n), diff = [], r, j;
-    for (r = 0; r < total; r++) {
-      var env = {}, bits = [];
-      for (j = 0; j < n; j++) { var bit = (r >> (n - 1 - j)) & 1; env[vars[j]] = !!bit; bits.push(bit); }
-      var va = evaluate(A.tree, env), vb = evaluate(B.tree, env);
-      if (va !== vb) diff.push({ bits: bits, a: va, b: vb });
+  /** One entry point for every language: mode plus proposition text in, text out. */
+  function calculate(mode, args) {
+    if (mode === 'table') {
+      if (args.length !== 1) throw new RangeError('INVALID_INPUT');
+      const table = truthTable(args[0]);
+      return { variables: table.variables, values: table.rows.map(row => (row.value ? 1 : 0)) };
     }
-    return { ok: true, vars: vars, same: diff.length === 0, differences: diff, cases: total };
+    if (mode === 'equiv') {
+      if (args.length !== 2) throw new RangeError('INVALID_INPUT');
+      const result = equivalent(args[0], args[1]);
+      return { variables: result.variables, values: [result.equal ? 1 : 0] };
+    }
+    throw new RangeError('UNKNOWN_MODE');
   }
 
-  return { parse: parse, evaluate: evaluate, truthTable: truthTable, equivalent: equivalent };
+  return { VARIABLES, tokenize, parse, variablesOf, evaluate, truthTable, equivalent, calculate };
 });
