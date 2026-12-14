@@ -1,0 +1,12 @@
+{
+  "name": "amer-karim-truth-tables",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Truth tables and proposition equivalence for Thanawiya logic, by Amer Karim",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test",
+    "verify": "python3 verify.py"
+  },
+  "author": "Amer Karim"
+}
