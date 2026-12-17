@@ -1,3 +1,11 @@
+<!-- ak-author -->
+<p align="center">
+  <a href="https://eng-amer-karim.vercel.app"><img src="author.png" width="88" height="88" alt="Eng. Amer Karim"></a><br>
+  <a href="https://eng-amer-karim.vercel.app"><b>Eng. Amer Karim</b> — Senior 2027 · Day One or Day One</a>
+</p>
+
+---
+
 # Amer Karim — Truth Tables and Logic
 
 Type a compound proposition and get its full truth table, or check whether two propositions say the
